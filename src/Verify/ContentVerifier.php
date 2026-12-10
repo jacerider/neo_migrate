@@ -366,8 +366,10 @@ final class ContentVerifier {
           $problems[] = sprintf('prop "%s" %s reads %s; the legacy item has %s.', $name, $part, self::show($read), self::show($want));
         }
       }
-      if (!$empty && isset($spec['size']) && !str_contains(self::text($got['size'] ?? ''), 'title-' . $spec['size'])) {
-        $problems[] = sprintf('prop "%s" is not size %s.', $name, $spec['size']);
+      // `size` is a fixed grade or, as a `modifier` spec, a style option's.
+      $size = isset($spec['size']) ? (is_array($spec['size']) ? self::modifier($spec['size'], $item) : (string) $spec['size']) : NULL;
+      if (!$empty && $size !== NULL && !str_contains(self::text($got['size'] ?? ''), 'title-' . $size)) {
+        $problems[] = sprintf('prop "%s" is not size %s.', $name, $size);
       }
       return $empty ? $this->hidden($name, $got) : $problems;
     }
@@ -461,7 +463,10 @@ final class ContentVerifier {
 
       case 'image_media':
         if (isset($spec['as'])) {
-          $want = array_values(array_filter($field['items'] ?? [], static fn ($value) => !empty($value['target_id'])));
+          $fieldType = (string) ($field['type'] ?? 'image');
+          // A reference to media that no longer exists converts to nothing.
+          $want = array_values(array_filter($field['items'] ?? [], fn ($value) => !empty($value['target_id'])
+            && ($fieldType !== 'entity_reference' || $this->entityTypeManager->getStorage('media')->load($value['target_id']))));
           if (!$want) {
             return $this->hidden($name, $got);
           }
@@ -471,11 +476,11 @@ final class ContentVerifier {
           }
           $problems = [];
           foreach ($want as $delta => $value) {
-            $problems = array_merge($problems, $this->checkImage("$name $delta", $value, $got[$delta][$spec['as']] ?? NULL, $mapping));
+            $problems = array_merge($problems, $this->checkImage("$name $delta", $value, $got[$delta][$spec['as']] ?? NULL, $mapping, $fieldType));
           }
           return $problems;
         }
-        return empty($first['target_id']) ? $this->hidden($name, $got) : $this->checkImage($name, $first, $got, $mapping);
+        return empty($first['target_id']) ? $this->hidden($name, $got) : $this->checkImage($name, $first, $got, $mapping, (string) ($field['type'] ?? 'image'));
 
       case 'media':
         if (isset($spec['as'])) {
@@ -522,7 +527,7 @@ final class ContentVerifier {
       elseif (empty($child['status'])) {
         $problems[] = sprintf('prop "%s": nested %s %d is unpublished and was left out.', $name, $child['bundle'], $child['id']);
       }
-      else {
+      elseif (!$this->holdsNothing($spec, $child)) {
         $want[] = $child;
       }
     }
@@ -547,10 +552,65 @@ final class ContentVerifier {
   }
 
   /**
-   * An image prop: the media behind it holds the legacy file and alt text.
+   * Whether a nested item gives every prop of an `each` entry nothing.
+   *
+   * The converter leaves such an entry out: each mapped field is empty, or
+   * references only media that no longer exists.
    */
-  private function checkImage(string $name, array $legacy, mixed $got, ContentMapping $mapping): array {
+  private function holdsNothing(array $spec, array $child): bool {
+    foreach ($spec['props'] ?? [] as $sub) {
+      if (array_key_exists('value', $sub) || ($sub['transform'] ?? NULL) === 'modifier') {
+        return FALSE;
+      }
+      foreach (['from', ...ValueTransformer::HEADING_PARTS] as $key) {
+        $field = isset($sub[$key]) && is_string($sub[$key]) ? ($child['fields'][$sub[$key]] ?? NULL) : NULL;
+        if ($field === NULL) {
+          continue;
+        }
+        if (!empty($field['children'])) {
+          return FALSE;
+        }
+        foreach ($field['items'] ?? [] as $value) {
+          if (($field['type'] ?? '') === 'entity_reference' && ($sub['transform'] ?? NULL) === 'image_media') {
+            if (!empty($value['target_id']) && $this->entityTypeManager->getStorage('media')->load($value['target_id'])) {
+              return FALSE;
+            }
+            continue;
+          }
+          if (array_filter($value, static fn ($v) => $v !== NULL && $v !== '' && $v !== [])) {
+            return FALSE;
+          }
+        }
+      }
+    }
+    return TRUE;
+  }
+
+  /**
+   * An image prop: the media behind it holds the legacy file and alt text.
+   *
+   * A legacy media reference (`entity_reference`) is read as the converter
+   * reads it: media of the image bundle is used as is, media of another
+   * image-sourced bundle stands for its source image, and a reference to
+   * media that no longer exists showed nothing.
+   */
+  private function checkImage(string $name, array $legacy, mixed $got, ContentMapping $mapping, string $fieldType = 'image'): array {
     $mid = is_array($got) ? ($got['target_id'] ?? $got['entity_id'] ?? NULL) : NULL;
+    if ($fieldType === 'entity_reference') {
+      $referenced = $this->entityTypeManager->getStorage('media')->load($legacy['target_id']);
+      if (!$referenced) {
+        return $this->hidden($name, $got);
+      }
+      if ($referenced->bundle() === $mapping->media('image')['bundle']) {
+        return (string) $mid === (string) $referenced->id() ? [] : [sprintf('prop "%s" shows media %s; the legacy item has media %s.', $name, $mid ?? 'none', $referenced->id())];
+      }
+      $referencedField = $referenced->getSource()->getConfiguration()['source_field'] ?? NULL;
+      $image = $referencedField && $referenced->hasField($referencedField) ? $referenced->get($referencedField)->first() : NULL;
+      if (!$image) {
+        return [sprintf('prop "%s": the legacy item\'s media %s holds no image.', $name, $referenced->id())];
+      }
+      $legacy = $image->getValue();
+    }
     if (!$mid) {
       return [sprintf('prop "%s" has no media; the legacy item has %s.', $name, $legacy['filename'] ?? 'an image')];
     }
@@ -630,7 +690,7 @@ final class ContentVerifier {
    * A prop whose legacy field is empty must show nothing.
    */
   private function hidden(string $name, mixed $got): array {
-    return in_array($got, [NULL, '', []], TRUE) || (is_string($got) && trim($got) === '')
+    return in_array($got, [NULL, '', []], TRUE) || ((is_string($got) || $got instanceof \Stringable) && trim((string) $got) === '')
       ? []
       : [sprintf('prop "%s" shows %s, but the legacy field is empty.', $name, self::show($got))];
   }
@@ -751,6 +811,10 @@ final class ContentVerifier {
     foreach ($entry['props'] ?? [] as $spec) {
       if (($spec['transform'] ?? NULL) === 'modifier') {
         $read[] = (string) $spec['key'];
+      }
+      // A heading's size can come from a style option.
+      if (is_array($spec['size'] ?? NULL) && ($spec['size']['transform'] ?? NULL) === 'modifier') {
+        $read[] = (string) $spec['size']['key'];
       }
     }
     $unmapped = [];

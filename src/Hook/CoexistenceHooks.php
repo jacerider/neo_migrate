@@ -309,6 +309,12 @@ final class CoexistenceHooks {
    * legacy fonts still draw. neo_loader attaches its loader and settings to
    * every page (see loaderLibraryInfoAlter()); a library that asks for the
    * loader itself, such as neo_alchemist's editor, still gets it.
+   *
+   * The reverse for exo's page loader: exo attaches exo/throbber to every
+   * page, and its script overrides Drupal.Ajax to call Drupal.Exo, which a
+   * Neo theme does not load, so every AJAX request there (the Alchemist
+   * editor's) failed with "Cannot read properties of undefined (reading
+   * '$body')". Neo themes have neo_loader instead.
    */
   #[Hook('page_attachments_alter')]
   public function pageAttachmentsAlter(array &$attachments): void {
@@ -325,6 +331,13 @@ final class CoexistenceHooks {
       ];
     }
     if (ThemeFamily::isNeo($theme)) {
+      unset($attachments['#attached']['drupalSettings']['exoLoader']);
+      if (!empty($attachments['#attached']['library'])) {
+        $attachments['#attached']['library'] = array_values(array_filter(
+          $attachments['#attached']['library'],
+          static fn (string $library): bool => $library !== 'exo/throbber',
+        ));
+      }
       return;
     }
     unset($attachments['#attached']['drupalSettings']['neoLoader']);

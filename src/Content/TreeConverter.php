@@ -124,11 +124,16 @@ final class TreeConverter {
       }
       // The same inside an array, where each entry's props are keyed
       // `<array>~<prop>~<delta>`: nested media otherwise show their default.
+      // An `each` entry's prop that came out empty (an image whose media no
+      // longer exists, say) is hidden, as a top-level one is: without an
+      // option it would render the prop's example.
       if ($refs[$name] === 'array' && is_array($value)) {
         $props[$name]['options'] = [$name => ['default' => FALSE]];
+        $declared = ($spec['transform'] ?? NULL) === 'each' ? array_keys($spec['props'] ?? []) : [];
         foreach (array_values($value) as $delta => $row) {
-          foreach (array_keys((array) $row) as $key) {
-            $props[$name]['options']["$name~$key~$delta"] = ['default' => FALSE, 'empty' => FALSE];
+          $row = (array) $row;
+          foreach (array_unique([...$declared, ...array_keys($row)]) as $key) {
+            $props[$name]['options']["$name~$key~$delta"] = ['default' => FALSE, 'empty' => in_array($row[$key] ?? NULL, [NULL, '', []], TRUE)];
           }
         }
       }
