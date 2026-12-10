@@ -11,6 +11,7 @@ use Drupal\Core\Extension\ModuleHandlerInterface;
 use Drupal\layout_builder\Entity\LayoutEntityDisplayInterface;
 use Drupal\layout_builder\Section;
 use Drupal\layout_builder\SectionComponent;
+use Drupal\neo_migrate\Content\TreeConverter;
 use Drupal\neo_migrate\FieldNormalizer;
 
 /**
@@ -91,9 +92,12 @@ final class ExoAlchemistSource implements SourceAdapterInterface {
    */
   public function tree(ContentEntityInterface $host, string $field): array {
     $default = !$host->hasField($field) || $host->get($field)->isEmpty();
-    $sections = $default ? $this->defaultSections($host) : array_map(static fn ($item) => $item->section, iterator_to_array($host->get($field)));
+    $sections = $default
+      ? $this->defaultSections($host)
+      : $this->withLockedSections(array_map(static fn ($item) => $item->section, iterator_to_array($host->get($field))), $this->defaultSections($host));
     $tree = [];
     foreach (array_values($sections) as $delta => $section) {
+      $locked = !empty($section->getLayoutSettings()['exo_section_lock']);
       foreach ($this->regions($section) as $region) {
         foreach ($section->getComponentsByRegion($region) as $component) {
           $placement = [
@@ -101,13 +105,62 @@ final class ExoAlchemistSource implements SourceAdapterInterface {
             'layout' => $section->getLayoutId(),
             'region' => $region,
             'weight' => $component->getWeight(),
-            'default' => $default,
-          ];
-          $tree[] = $this->component($component) + ['placement' => $placement];
+            'default' => $default || $locked,
+          ] + ($locked ? ['locked' => TRUE] : []);
+          $item = $this->component($component) + ['placement' => $placement];
+          // A locked section's blocks belong to the display, so every page
+          // shows the same block: give each page's copy its own uuid.
+          if ($locked && !empty($item['uuid'])) {
+            $item['uuid'] = TreeConverter::derivedUuid(sprintf('%s:%s:locked:%s', $host->getEntityTypeId(), $host->id(), $item['uuid']));
+          }
+          $tree[] = $item;
         }
       }
     }
     return $tree;
+  }
+
+  /**
+   * An override's sections as exo renders them, locked ones from the default.
+   *
+   * exo_alchemist empties an override's locked sections when it saves the
+   * override and fills them from the display's default layout whenever it
+   * renders one (ExoComponentGenerator::mergeSections()): the default's
+   * sections in their order, each unlocked one replaced by the override's
+   * section with the same exo_section_uuid, and the override's other unlocked
+   * sections after them. Read without the merge, a page loses what it showed
+   * from a locked section — a header or footer built from the node's fields.
+   *
+   * @param list<\Drupal\layout_builder\Section> $override
+   *   The override's stored sections.
+   * @param list<\Drupal\layout_builder\Section> $default
+   *   The display's default sections.
+   *
+   * @return list<\Drupal\layout_builder\Section>
+   *   The sections a visitor sees.
+   */
+  private function withLockedSections(array $override, array $default): array {
+    $key = static fn (Section $section): ?string => $section->getLayoutSettings()['exo_section_uuid'] ?? NULL;
+    $defaults = [];
+    foreach ($default as $section) {
+      if ($uuid = $key($section)) {
+        $defaults[$uuid] = $section;
+      }
+    }
+    $hasLocked = array_filter($defaults, static fn (Section $section): bool => !empty($section->getLayoutSettings()['exo_section_lock']));
+    $current = array_filter($override, static fn (Section $section): bool => $key($section) !== NULL);
+    // Nothing locked to add, or an override from before sections had uuids:
+    // exo renders those as stored.
+    if (!$hasLocked || !$current) {
+      return $override;
+    }
+    $sections = $defaults;
+    foreach ($current as $section) {
+      if (empty($section->getLayoutSettings()['exo_section_lock'])) {
+        $sections[$key($section)] = $section;
+      }
+    }
+    return array_values($sections);
   }
 
   /**
