@@ -43,7 +43,9 @@ use Drupal\neo_migrate\IconNameResolver;
  *   coordinate.
  * - `heading`: a heading built from several fields, named per part:
  *   `{transform: heading, supertitle: field_a, title: field_b}`. `size` sets
- *   its title grade (`sm`, `md`, …), and `fallback: {title: host_label}`
+ *   its title grade (`sm`, `md`, …), or reads it from a style option with
+ *   a `modifier` spec (`size: {transform: modifier, key: _global.small,
+ *   default: '0', map: {'0': xl, '1': md}}`), and `fallback: {title: host_label}`
  *   fills an empty part from the host's title, as exo_alchemist's page
  *   title fields did.
  * - `each`: nested items (a paragraphs field) as an array prop, one entry
@@ -296,7 +298,14 @@ final class ValueTransformer {
     if (implode('', array_column($value, 'value')) === '') {
       return NULL;
     }
-    if (isset($spec['size'])) {
+    if (is_array($spec['size'] ?? NULL)) {
+      // The grade from a style option: `size: {transform: modifier, …}`.
+      $size = $this->modifier($spec['size'], $item);
+      if ($size !== NULL) {
+        $value['size'] = $size;
+      }
+    }
+    elseif (isset($spec['size'])) {
       $value['size'] = ['value' => (string) $spec['size']];
     }
     return $value;
