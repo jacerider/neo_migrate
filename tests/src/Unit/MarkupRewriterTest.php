@@ -18,6 +18,7 @@ final class MarkupRewriterTest extends UnitTestCase {
     'classes' => [
       'button' => 'btn btn-primary',
       'button outline' => 'btn btn-outline-primary',
+      'text-align-center' => '',
     ],
     'unwrap' => ['span'],
     'drop' => ['data-list-item-id'],
@@ -33,6 +34,9 @@ final class MarkupRewriterTest extends UnitTestCase {
     $this->assertSame('<p><a class="btn btn-primary" href="/a">A</a></p>', $rewriter->rewrite('<p><a class="button" href="/a">A</a></p>', self::RULES));
     $this->assertSame('<p><a class="btn btn-outline-primary" href="/b">B</a></p>', $rewriter->rewrite('<p><a class="outline  button" href="/b">B</a></p>', self::RULES));
     $this->assertSame('<p><a class="button large" href="/c">C</a></p>', $rewriter->rewrite('<p><a class="button large" href="/c">C</a></p>', self::RULES));
+    // Mapped to nothing, the attribute goes: filter_html drops a tag whose
+    // restricted class attribute is empty.
+    $this->assertSame('<h2>D</h2>', $rewriter->rewrite('<h2 class="text-align-center">D</h2>', self::RULES));
   }
 
   /**
