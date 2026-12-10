@@ -40,6 +40,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * `icon-<package>-<name>`) and restyle each other's icons. Legacy themes are
  * kept free of both, and the Neo themes of exo_icon's fonts. exo_modal and
  * neo_modal both take over core's dialog libraries; each theme gets its own.
+ * neo_loader replaces core's AJAX progress indicator on every page with its
+ * overlay; legacy themes keep core's throbber.
  */
 final class CoexistenceHooks {
 
@@ -240,6 +242,29 @@ final class CoexistenceHooks {
   }
 
   /**
+   * Keeps neo_loader's AJAX progress overlay off legacy themes.
+   *
+   * Implements hook_library_info_alter(), last. neo_loader makes
+   * core/drupal.ajax depend on its loader-ajax library, which replaces core's
+   * progress throbber with its overlay on every AJAX request in every theme.
+   * neo_alchemist's editor needs neo_loader, so it is installed with the Neo
+   * suite; library definitions are built per theme, with it active, so a
+   * legacy theme gets core's AJAX library without it, as before neo_loader was
+   * installed.
+   */
+  #[Hook('library_info_alter', order: Order::Last)]
+  public function loaderLibraryInfoAlter(array &$libraries, string $extension): void {
+    if ($extension !== 'core' || empty($libraries['drupal.ajax']['dependencies'])
+      || ThemeFamily::isNeo($this->themeManager->getActiveTheme())) {
+      return;
+    }
+    $libraries['drupal.ajax']['dependencies'] = array_values(array_filter(
+      $libraries['drupal.ajax']['dependencies'],
+      static fn (string $library): bool => !str_starts_with($library, 'neo_loader/'),
+    ));
+  }
+
+  /**
    * Hides a Neo theme's dialog commands from exo_modal.
    *
    * Implements hook_ajax_render_alter(), first. exo_modal rewrites every
@@ -275,12 +300,15 @@ final class CoexistenceHooks {
   }
 
   /**
-   * Keeps neo_icon's global icon fonts off legacy pages.
+   * Keeps neo_icon's global icon fonts and neo_loader's page loader off legacy
+   * pages.
    *
    * Implements hook_page_attachments_alter(). Legacy pages render exo_icon's
    * (or micon's) icons, whose classes the Neo fonts would restyle; any Neo icon
    * on a legacy page (an editor's local tasks) uses the same names, which the
-   * legacy fonts still draw.
+   * legacy fonts still draw. neo_loader attaches its loader and settings to
+   * every page (see loaderLibraryInfoAlter()); a library that asks for the
+   * loader itself, such as neo_alchemist's editor, still gets it.
    */
   #[Hook('page_attachments_alter')]
   public function pageAttachmentsAlter(array &$attachments): void {
@@ -296,12 +324,16 @@ final class CoexistenceHooks {
         'neo_migrate_exo_canvas',
       ];
     }
-    if (empty($attachments['#attached']['library']) || ThemeFamily::isNeo($theme)) {
+    if (ThemeFamily::isNeo($theme)) {
+      return;
+    }
+    unset($attachments['#attached']['drupalSettings']['neoLoader']);
+    if (empty($attachments['#attached']['library'])) {
       return;
     }
     $attachments['#attached']['library'] = array_values(array_filter(
       $attachments['#attached']['library'],
-      static fn (string $library): bool => !str_starts_with($library, 'neo_icon/library.'),
+      static fn (string $library): bool => !str_starts_with($library, 'neo_icon/library.') && $library !== 'neo_loader/loader',
     ));
   }
 
