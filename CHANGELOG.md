@@ -1,5 +1,14 @@
 # Changelog
 
+## Phase 1 installs neo_loader; legacy themes keep core's AJAX throbber
+
+- neo_alchemist's editor library depends on `neo_loader/loader`. Phase 1 held neo_loader back, so
+  every Alchemist editor page logged "The following theme is missing from the file system:
+  neo_loader" and a `dirname()` deprecation. Phase 1 now enables it with the Neo suite.
+- neo_loader replaces core's AJAX progress indicator with its overlay on every page.
+  CoexistenceHooks drops its `core/drupal.ajax` dependency and its page loader in the legacy
+  themes, which keep core's throbber until cutover.
+
 ## neo-migrate:content reads exo's locked sections and hidden listing picks
 
 - exo_alchemist empties an override's locked sections when it saves the override and fills them
