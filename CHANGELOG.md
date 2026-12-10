@@ -1,5 +1,12 @@
 # Changelog
 
+## neo-migrate:teardown leaves only the tree on a host's default display
+
+- While Layout Builder was on, the layout was the page and the display's own field list was never
+  shown. Teardown turned Layout Builder off and left that list in place, so every field in it
+  rendered, labels and all, above the tree: on the pages and in the RSS feed, which falls back to
+  the default display. The tree field is now the default display's only component.
+
 ## Coexistence keeps exo's AJAX throbber off the Neo themes; verify reads media references
 
 - exo attaches exo/throbber to every page; its Drupal.Ajax override calls Drupal.Exo, which a Neo

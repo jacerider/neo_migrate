@@ -79,13 +79,26 @@ final class ExoTeardown {
         continue;
       }
       if (!$dryRun) {
-        if ($display instanceof LayoutEntityDisplayInterface && $display->isLayoutBuilderEnabled()) {
+        $layoutBuilder = $display instanceof LayoutEntityDisplayInterface && $display->isLayoutBuilderEnabled();
+        if ($layoutBuilder) {
           $display->disableLayoutBuilder();
         }
         // The default display renders the tree from now on, whether or not
         // the cutover's config has been imported yet.
         if ($display->getMode() === 'default' && !$display->getComponent($field)) {
           $display->setComponent($field, ['type' => 'neo_component_tree', 'label' => 'hidden', 'weight' => 0]);
+        }
+        // While Layout Builder was on, the layout was the page and the
+        // display's own field list was never shown. Left in place, every
+        // field in it (labels and all) would render above the tree, on the
+        // page and wherever the default display stands in for another view
+        // mode (the RSS feed's). The tree is the page now.
+        if ($layoutBuilder && $display->getMode() === 'default') {
+          foreach (array_keys($display->getComponents()) as $name) {
+            if ($name !== $field) {
+              $display->removeComponent($name);
+            }
+          }
         }
         foreach ($legacy as $provider) {
           foreach (array_keys($display->getThirdPartySettings($provider)) as $key) {
