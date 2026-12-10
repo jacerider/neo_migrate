@@ -26,7 +26,11 @@ use Drupal\neo_migrate\IconNameResolver;
  * - `image_media`: an image field's file, as an image media entity. A media
  *   entity already holding the same file with the same alt text is reused,
  *   so a file used twice becomes one library item. With `as: <key>`, every
- *   value of the field, as an array prop's entries `{<key>: <media>}`.
+ *   value of the field, as an array prop's entries `{<key>: <media>}`. A
+ *   reference to a media entity of another image-sourced bundle (a `logo`
+ *   bundle, say) is read as its source file, so an image prop, which takes
+ *   image media only, can hold it; one to a media entity that no longer
+ *   exists showed nothing and converts to nothing.
  * - `link`: a link field's first value: uri, title and options. With
  *   `as: <key>`, every value as an array prop's entries `{<key>: <link>}`;
  *   `class: <key>` adds each link's class attribute to its entry under that
@@ -169,8 +173,8 @@ final class ValueTransformer {
       'icon' => trim((string) ($first['value'] ?? '')) === '' ? NULL : ['value' => $this->icons?->resolve(trim((string) $first['value'])) ?? trim((string) $first['value'])],
       'flag' => ['value' => isset($spec['when']) ? (string) ($first['value'] ?? '') === (string) $spec['when'] : !empty($first['value'])],
       'image_media' => isset($spec['as'])
-        ? (array_values(array_filter(array_map(fn ($value) => ($media = $this->imageMedia($value, $mapping)) ? [$spec['as'] => $media] : NULL, $field['items'] ?? []))) ?: NULL)
-        : $this->imageMedia($first, $mapping),
+        ? (array_values(array_filter(array_map(fn ($value) => ($media = $this->imageMedia($value, $mapping, $field['type'] ?? '')) ? [$spec['as'] => $media] : NULL, $field['items'] ?? []))) ?: NULL)
+        : $this->imageMedia($first, $mapping, $field['type'] ?? ''),
       'wrap' => trim((string) ($first['value'] ?? '')) === '' ? NULL : [
         'value' => sprintf('<%1$s>%2$s</%1$s>', $spec['tag'] ?? 'p', htmlspecialchars(trim((string) $first['value']), ENT_QUOTES)),
         'format' => $mapping->markup()['format'],
@@ -370,12 +374,27 @@ final class ValueTransformer {
   /**
    * An image field value as a reference to an image media entity.
    */
-  private function imageMedia(?array $first, ContentMapping $mapping): ?array {
+  private function imageMedia(?array $first, ContentMapping $mapping, string $fieldType = 'image'): ?array {
     if (empty($first['target_id'])) {
       return NULL;
     }
     ['bundle' => $bundle, 'field' => $field] = $mapping->media('image');
     $storage = $this->entityTypeManager->getStorage('media');
+    if ($fieldType === 'entity_reference') {
+      $source = $storage->load($first['target_id']);
+      if (!$source) {
+        return NULL;
+      }
+      if ($source->bundle() === $bundle) {
+        return ['target_id' => (string) $source->id()];
+      }
+      $sourceField = $source->getSource()->getConfiguration()['source_field'] ?? NULL;
+      $image = $sourceField && $source->hasField($sourceField) ? $source->get($sourceField)->first() : NULL;
+      if (!$image || $image->getFieldDefinition()->getType() !== 'image') {
+        throw new \RuntimeException(sprintf('Media %s (%s) holds no image.', $source->id(), $source->bundle()));
+      }
+      $first = $image->getValue();
+    }
     $alt = (string) ($first['alt'] ?? '');
     $ids = $storage->getQuery()
       ->accessCheck(FALSE)
