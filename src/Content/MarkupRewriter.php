@@ -10,7 +10,7 @@ use Drupal\Component\Utility\Html;
  * Rewrites legacy rich text for the neo text format.
  *
  * Three rules from the mapping file: a class list matched as a set (in any
- * order) is replaced by its neo classes, listed tags are unwrapped (kept
+ * order) is replaced by its neo classes (or removed, mapped to ''), listed tags are unwrapped (kept
  * content, dropped element), and listed attributes are removed. Everything
  * else passes through untouched; the text format decides what is shown.
  */
@@ -37,7 +37,14 @@ final class MarkupRewriter {
       /** @var \DOMElement $element */
       $key = $this->classKey($element->getAttribute('class'));
       if (isset($classes[$key])) {
-        $element->setAttribute('class', $classes[$key]);
+        // Mapped to nothing: drop the attribute. An empty class attribute
+        // makes filter_html drop a tag whose classes it restricts.
+        if (trim($classes[$key]) === '') {
+          $element->removeAttribute('class');
+        }
+        else {
+          $element->setAttribute('class', $classes[$key]);
+        }
       }
     }
     foreach ($rules['drop'] as $attribute) {
