@@ -280,7 +280,11 @@ final class ValueTransformer {
           throw new \RuntimeException(sprintf('Nested %s %d: %s has a value that no prop takes.', $child['bundle'], $child['id'], $fieldName));
         }
       }
-      $entries[] = $entry;
+      // An entry with nothing in it (its only image's media was deleted, say)
+      // showed nothing.
+      if ($entry !== []) {
+        $entries[] = $entry;
+      }
     }
     return $entries ?: NULL;
   }
