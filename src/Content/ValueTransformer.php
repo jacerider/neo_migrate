@@ -63,7 +63,11 @@ use Drupal\neo_migrate\IconNameResolver;
  *   stored as the field item's `value`, or as `property` (a scheme prop's
  *   `target_id`).
  * `string` also takes `fallback: host_label`, for a field the legacy system
- * filled from the host's title when empty (exo_alchemist's page titles).
+ * filled from the host's title when empty (exo_alchemist's page titles), and
+ * `key`, a dotted path into the field item instead of its `value`, optionally
+ * translated through `map`: `{from: link, transform: string, key:
+ * options.attributes.data-icon-position}` reads a link's icon position,
+ * which the link prop does not keep.
  *
  * A field the editor hid (exo_alchemist) reads as empty everywhere: visible()
  * clears it before any transform sees it, so a hidden value is neither
@@ -165,7 +169,17 @@ final class ValueTransformer {
    * A plain value, or the host's title where the legacy system fell back to it.
    */
   private function string(?array $first, array $spec, array $item): ?array {
-    $value = trim((string) ($first['value'] ?? ''));
+    $value = $first;
+    foreach (explode('.', (string) ($spec['key'] ?? 'value')) as $part) {
+      $value = is_array($value) && array_key_exists($part, $value) ? $value[$part] : NULL;
+    }
+    $value = is_scalar($value) ? trim((string) $value) : '';
+    if ($value !== '' && isset($spec['map'])) {
+      if (!array_key_exists($value, $spec['map'])) {
+        throw new \RuntimeException(sprintf('%s %d: %s is "%s", which the mapping does not map.', $item['bundle'], $item['id'], $spec['key'] ?? 'value', $value));
+      }
+      $value = trim((string) $spec['map'][$value]);
+    }
     if ($value === '' && ($spec['fallback'] ?? NULL) === 'host_label') {
       $value = trim((string) ($item['@host']['label'] ?? ''));
     }
