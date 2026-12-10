@@ -70,6 +70,9 @@ final class NeoMigrateCommands extends DrushCommands {
       $rows[] = ["Findings: $handling" => $count];
     }
     $this->io()->definitionList(...$rows);
+    if ($missing = $report['exo_icons']['missing_files'] ?? []) {
+      $this->io()->warning(sprintf('exo_icon package files are missing here (%s), so their icons are reported as dangling. Pull the site\'s files and audit again.', implode(', ', array_map(static fn ($id, $path) => "$id: $path", array_keys($missing), $missing))));
+    }
     $this->io()->note('Warnings about displays or components being "disabled" come from core\'s dependency dry run working on copies; nothing was saved.');
     $this->io()->success("Wrote $json and $md.");
   }

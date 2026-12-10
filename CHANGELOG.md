@@ -1,5 +1,12 @@
 # Changelog
 
+## neo-migrate:audit says when exo_icon package files are missing
+
+- exo_icon reads a package's icons from its extracted files, which are not managed files. On a
+  local copy without them every package looked empty and every stored icon was reported as "in no
+  exo_icon package". The audit now warns, lists each enabled package without files as an
+  `icon package` finding, and marks the icon findings unreliable until the files are pulled.
+
 ## neo-migrate:teardown clears an exo site's legacy content
 
 - `drush neo-migrate:teardown [--dry-run]` turns Layout Builder off on the tree hosts' displays
