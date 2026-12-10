@@ -1,5 +1,17 @@
 # Changelog
 
+## neo-migrate:content reads exo's locked sections and hidden listing picks
+
+- exo_alchemist empties an override's locked sections when it saves the override and fills them
+  from the display's default layout when it renders the page. The source adapter read the stored
+  override, so a header or footer built from the node's fields (a locked section) was missing from
+  every overridden page's tree. It now merges them as exo does; each page's copy of a locked block
+  gets a uuid derived from the page and the block.
+- `hidden: read` on a mapping entry uses a field's stored value although the editor hid it, for
+  legacy component code that read the value regardless (picked items of a listing).
+- `target` takes `join: '+'`: every id of a multi-value reference in one string, the format of a
+  multi-value entity filter.
+
 ## neo-migrate:metatags keeps serialized tag values valid
 
 - schema_metatag stores structured tags (an ImageObject, a Person) as serialized arrays. The token

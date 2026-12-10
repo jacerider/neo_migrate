@@ -378,6 +378,7 @@ final class ContentVerifier {
     if ($field === NULL) {
       return [sprintf('prop "%s": the legacy item has no field %s.', $name, $spec['from'] ?? '?')];
     }
+    $field = ValueTransformer::readable($field, $spec);
     $first = $field['items'][0] ?? NULL;
     switch ($transform) {
       case 'markup':
@@ -607,12 +608,16 @@ final class ContentVerifier {
       return [$e->getMessage()];
     }
     $got = ($filters[$uuid] ?? NULL)?->getValue();
-    $first = $item['fields'][$spec['from'] ?? '']['items'][0] ?? NULL;
+    $items = ValueTransformer::readable($item['fields'][$spec['from'] ?? ''] ?? [], $spec)['items'] ?? [];
+    $first = $items[0] ?? NULL;
     if (empty($first['target_id'])) {
       return in_array($got, [NULL, ''], TRUE) ? [] : [sprintf('filter "%s" is %s; the legacy item picks none.', $title, self::show($got))];
     }
-    if ((string) $got !== (string) $first['target_id']) {
-      return [sprintf('filter "%s" is %s; the legacy item picks %s.', $title, self::show($got), $first['target_id'])];
+    $want = isset($spec['join'])
+      ? implode((string) $spec['join'], array_filter(array_map(static fn ($value) => (string) ($value['target_id'] ?? ''), $items)))
+      : (string) $first['target_id'];
+    if ((string) $got !== $want) {
+      return [sprintf('filter "%s" is %s; the legacy item picks %s.', $title, self::show($got), $want)];
     }
     $type = $first['target_type'] ?? ($this->entityTypeManager->hasDefinition((string) ($item['fields'][$spec['from'] ?? '']['type'] ?? '')) ? $item['fields'][$spec['from']]['type'] : NULL);
     if ($type === NULL || !$this->entityTypeManager->getStorage($type)->load($first['target_id'])) {

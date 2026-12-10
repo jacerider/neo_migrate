@@ -78,7 +78,11 @@ use Drupal\neo_migrate\IconNameResolver;
  *
  * A field the editor hid (exo_alchemist) reads as empty everywhere: visible()
  * clears it before any transform sees it, so a hidden value is neither
- * converted nor reported as unmapped.
+ * converted nor reported as unmapped. Where the legacy component's own code
+ * read the stored value regardless (a listing's picked entities, say), the
+ * entry takes `hidden: read` to use it: visible() keeps it aside for that.
+ * `target` takes `join: '+'` for every target id of a multi-value reference
+ * in one string, as a multi-value entity filter stores them.
  */
 final class ValueTransformer {
 
@@ -99,6 +103,7 @@ final class ValueTransformer {
   public static function visible(array $item): array {
     foreach ($item['fields'] ?? [] as $name => $field) {
       if (!empty($field['hidden'])) {
+        $item['fields'][$name]['hidden_items'] = $field['items'] ?? [];
         $item['fields'][$name]['items'] = [];
         if (isset($field['children'])) {
           $item['fields'][$name]['children'] = [];
@@ -110,6 +115,16 @@ final class ValueTransformer {
       }
     }
     return $item;
+  }
+
+  /**
+   * A field as an entry reads it: with its hidden value for `hidden: read`.
+   */
+  public static function readable(array $field, array $spec): array {
+    if (($spec['hidden'] ?? NULL) === 'read' && !empty($field['hidden'])) {
+      $field['items'] = $field['hidden_items'] ?? [];
+    }
+    return $field;
   }
 
   /**
@@ -143,6 +158,7 @@ final class ValueTransformer {
     if (($spec['transform'] ?? NULL) === 'each') {
       return $this->each($spec, $field['children'] ?? [], $mapping);
     }
+    $field = self::readable($field, $spec);
     $first = $field['items'][0] ?? NULL;
     return match ($spec['transform'] ?? 'string') {
       'markup' => $this->markup($first, $mapping, !empty($spec['breaks'])),
