@@ -17,7 +17,10 @@ use Drupal\neo_migrate\IconNameResolver;
  *
  * Transforms:
  * - `string`: the first value, trimmed.
- * - `markup`: rich text, rewritten by the mapping's markup rules.
+ * - `markup`: rich text, rewritten by the mapping's markup rules. With
+ *   `breaks: true`, every line break in the stored HTML becomes a `<br>`
+ *   first, for a legacy template that printed them so (exo_alchemist
+ *   components whose text went through a site's line-break helper).
  * - `flag`: TRUE when the first value equals `when` (or, without `when`, is
  *   truthy).
  * - `image_media`: an image field's file, as an image media entity. A media
@@ -138,7 +141,7 @@ final class ValueTransformer {
     }
     $first = $field['items'][0] ?? NULL;
     return match ($spec['transform'] ?? 'string') {
-      'markup' => $this->markup($first, $mapping),
+      'markup' => $this->markup($first, $mapping, !empty($spec['breaks'])),
       'string' => $this->string($first, $spec, $item),
       'media' => isset($spec['as'])
         ? (array_values(array_filter(array_map(static fn ($value) => empty($value['target_id']) ? NULL : [$spec['as'] => ['target_id' => (string) $value['target_id']]], $field['items'] ?? []))) ?: NULL)
@@ -213,9 +216,15 @@ final class ValueTransformer {
   /**
    * Rich text, rewritten for the neo format.
    */
-  private function markup(?array $first, ContentMapping $mapping): ?array {
+  private function markup(?array $first, ContentMapping $mapping, bool $breaks = FALSE): ?array {
     $rules = $mapping->markup();
-    $html = $this->markup->rewrite((string) ($first['value'] ?? ''), $rules);
+    $html = (string) ($first['value'] ?? '');
+    if ($breaks) {
+      // The legacy template turned every line break of the stored HTML into
+      // a <br>, so what showed was the breaks.
+      $html = preg_replace('/\r\n|\r|\n/', '<br>', rtrim($html, " \t")) ?? $html;
+    }
+    $html = $this->markup->rewrite($html, $rules);
     return $html === '' ? NULL : ['value' => $html, 'format' => $rules['format']];
   }
 
