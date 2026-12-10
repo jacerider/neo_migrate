@@ -1,5 +1,17 @@
 # Changelog
 
+## Coexistence keeps exo's AJAX throbber off the Neo themes; verify reads media references
+
+- exo attaches exo/throbber to every page; its Drupal.Ajax override calls Drupal.Exo, which a Neo
+  theme does not load, so every AJAX request in a Neo theme (the Alchemist editor's) failed with
+  "Cannot read properties of undefined (reading '$body')". Neo themes now drop it and its
+  settings; they have neo_loader.
+- An `each` entry's prop that came out empty (an image whose media no longer exists) is hidden;
+  it rendered the prop's example. An entry with nothing in it at all is left out.
+- `neo-migrate:verify` reads an `image_media` media reference as the converter does, resolves a
+  heading size taken from a style option (and counts its key as read), skips nested items that
+  hold nothing, and counts an empty style value as empty.
+
 ## Phase 1 installs neo_loader; legacy themes keep core's AJAX throbber
 
 - neo_alchemist's editor library depends on `neo_loader/loader`. Phase 1 held neo_loader back, so
