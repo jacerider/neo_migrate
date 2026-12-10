@@ -41,7 +41,7 @@ final class MetatagRewriter {
         if (!is_string($value)) {
           continue;
         }
-        $new = strtr($value, $map);
+        $new = self::rewriteValue($value, $map);
         if ($new !== $value) {
           $report[] = ['config' => $name, 'tag' => $tag, 'from' => $value, 'to' => $new];
           $tags[$tag] = $new;
@@ -59,6 +59,27 @@ final class MetatagRewriter {
       }
     }
     return $report;
+  }
+
+  /**
+   * Swaps tokens in one tag value.
+   *
+   * schema_metatag stores a structured tag (an ImageObject, a Person) as a
+   * serialized array. Replacing text inside the serialized string leaves each
+   * string's length prefix stale (`s:41:"[neo:image]"`), so the value no longer
+   * unserializes. Such a value is unserialized, its strings swapped, and
+   * serialized again.
+   */
+  public static function rewriteValue(string $value, array $map): string {
+    if (str_starts_with($value, 'a:') && is_array($data = @unserialize($value, ['allowed_classes' => FALSE]))) {
+      array_walk_recursive($data, static function (&$item) use ($map): void {
+        if (is_string($item)) {
+          $item = strtr($item, $map);
+        }
+      });
+      return serialize($data);
+    }
+    return strtr($value, $map);
   }
 
 }

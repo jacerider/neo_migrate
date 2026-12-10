@@ -1,5 +1,11 @@
 # Changelog
 
+## neo-migrate:metatags keeps serialized tag values valid
+
+- schema_metatag stores structured tags (an ImageObject, a Person) as serialized arrays. The token
+  swap replaced text inside the serialized string, leaving each length prefix stale
+  (`s:41:"[neo:image]"`), so the tag no longer unserialized after the cutover. Such values are now
+  unserialized, their strings swapped and serialized again.
 ## neo-migrate:audit says when exo_icon package files are missing
 
 - exo_icon reads a package's icons from its extracted files, which are not managed files. On a
