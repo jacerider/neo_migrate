@@ -25,7 +25,10 @@ use Drupal\neo_migrate\IconNameResolver;
  *   so a file used twice becomes one library item. With `as: <key>`, every
  *   value of the field, as an array prop's entries `{<key>: <media>}`.
  * - `link`: a link field's first value: uri, title and options. With
- *   `as: <key>`, every value as an array prop's entries `{<key>: <link>}`.
+ *   `as: <key>`, every value as an array prop's entries `{<key>: <link>}`;
+ *   `class: <key>` adds each link's class attribute to its entry under that
+ *   key (through `class_map`, where '' leaves it out), since a link prop
+ *   keeps no attributes.
  * - `wrap`: a plain value as rich text inside one tag: `{transform: wrap,
  *   from: field_title, tag: h2}` gives `<h2>…</h2>` in the mapping's format.
  * - `target`: an entity reference's target id, as a component filter value
@@ -152,7 +155,7 @@ final class ValueTransformer {
           : round((float) $first[$spec['key'] ?? 'value'] / (float) ($spec['divide'] ?? 1), (int) $spec['precision']),
       ],
       'link' => isset($spec['as'])
-        ? (array_values(array_filter(array_map(static fn ($value) => ($link = self::link($value)) ? [$spec['as'] => $link] : NULL, $field['items'] ?? []))) ?: NULL)
+        ? (array_values(array_filter(array_map(fn ($value) => ($link = self::link($value)) ? [$spec['as'] => $link] + $this->linkClass($value, $spec, $item) : NULL, $field['items'] ?? []))) ?: NULL)
         : self::link($first),
       default => throw new \RuntimeException(sprintf('Unknown transform "%s".', $spec['transform'])),
     };
@@ -274,6 +277,31 @@ final class ValueTransformer {
       $value['size'] = ['value' => (string) $spec['size']];
     }
     return $value;
+  }
+
+  /**
+   * A link's class attribute as a row value, for `link` with `as` and `class`.
+   *
+   * A link prop keeps no attributes (neo_alchemist's link shape drops them),
+   * so a legacy link class that styled the link (exo's `link_class_list`:
+   * primary, secondary…) goes to a sibling key of each row instead, through
+   * `class_map` when given. Without `class`, the row is the link alone.
+   *
+   * @return array<string, array{value: string}>
+   */
+  private function linkClass(array $value, array $spec, array $item): array {
+    if (!isset($spec['class'])) {
+      return [];
+    }
+    $classes = $value['options']['attributes']['class'] ?? [];
+    $class = trim(implode(' ', is_array($classes) ? $classes : [(string) $classes]));
+    if (isset($spec['class_map'])) {
+      if (!array_key_exists($class, $spec['class_map'])) {
+        throw new \RuntimeException(sprintf('%s %d: link class "%s" is not in the mapping\'s class_map.', $item['bundle'], $item['id'], $class));
+      }
+      $class = (string) $spec['class_map'][$class];
+    }
+    return $class === '' ? [] : [$spec['class'] => ['value' => $class]];
   }
 
   /**
