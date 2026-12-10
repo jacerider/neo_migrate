@@ -35,7 +35,9 @@ use Drupal\neo_migrate\IconNameResolver;
  * - `wrap`: a plain value as rich text inside one tag: `{transform: wrap,
  *   from: field_title, tag: h2}` gives `<h2>…</h2>` in the mapping's format.
  * - `target`: an entity reference's target id, as a component filter value
- *   (a webform picked per instance, say).
+ *   (a webform picked per instance, say). With `join: <operator>`, every
+ *   value's id, in order, joined by it: a multiple entity filter's value
+ *   (`+` or `,`, the filter's multiple operator).
  * - `number`: a number from the first value's `key` (default `value`),
  *   divided by `divide` and rounded to `precision` decimals (default 0, a
  *   whole number): `{transform: number, key: rating, divide: 20}` turns a
@@ -157,7 +159,9 @@ final class ValueTransformer {
         'value' => sprintf('<%1$s>%2$s</%1$s>', $spec['tag'] ?? 'p', htmlspecialchars(trim((string) $first['value']), ENT_QUOTES)),
         'format' => $mapping->markup()['format'],
       ],
-      'target' => empty($first['target_id']) ? NULL : (string) $first['target_id'],
+      'target' => isset($spec['join'])
+        ? (implode((string) $spec['join'], array_filter(array_map(static fn ($value) => (string) ($value['target_id'] ?? ''), $field['items'] ?? []), 'strlen')) ?: NULL)
+        : (empty($first['target_id']) ? NULL : (string) $first['target_id']),
       'number' => !isset($first[$spec['key'] ?? 'value']) || $first[$spec['key'] ?? 'value'] === '' ? NULL : [
         'value' => empty($spec['precision'])
           ? (int) round((float) $first[$spec['key'] ?? 'value'] / (float) ($spec['divide'] ?? 1))
