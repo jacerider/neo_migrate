@@ -9,6 +9,7 @@ Read-only on the site. Produces the evidence every later phase is judged against
 2. **Audit**: `ddev drush neo-migrate:audit` writes `migration/audit.json` and `migration/audit.md`. Read `audit.md` top to bottom. Done when every finding marked `judgment` or `unclassified` is either decided or listed as an open decision in `state.yml`.
    - Warnings about displays or components being "disabled" come from core's dependency dry run on copies; nothing is saved.
    - An icon "in no icon package" matters only when live content uses it; the finding says which.
+   - exo sites: exo_icon reads each package's icons from its extracted files (`public://exo-icon-package/<id>`), which are not managed files, so a local copy pulled with managed files only has none. The audit then warns and lists each package under `icon package`; pull those directories from the site's files and audit again before deciding any icon finding.
    - Unknown modules: add ones that carry over to `keep:` in `neo_migrate.legacy.yml`, and legacy ones to `modules:` with their handling, so the next site starts smarter.
 
 3. **Inventory**: `ddev drush neo-migrate:inventory` writes `migration/inventory.before.json`: every entity holding a tree, its URL and field values, and the ordered tree. This is the record phase 4 verifies against; take it from the database you will migrate.

@@ -533,15 +533,25 @@ final class Auditor {
       $known[$definition['id'] ?? $id] = TRUE;
     }
     $packages = [];
+    // Enabled packages whose extracted files are not on this environment.
+    // exo_icon reads each package's icons from its files, so without them the
+    // package looks empty and every icon from it is reported as dangling.
+    $missingFiles = [];
     foreach ($this->entityTypeManager->getStorage('exo_icon_package')->loadMultiple() as $id => $package) {
       /** @var \Drupal\exo_icon\Entity\ExoIconPackageInterface $package */
+      $path = (string) $package->getPath();
       $packages[$id] = [
         'label' => (string) $package->label(),
         'status' => $package->status(),
         'type' => $package->getType(),
         'global' => $package->isGlobal(),
         'icons' => count($package->getDefinitions()),
+        'path' => $path,
+        'files' => $path !== '' && is_dir($path),
       ];
+      if ($package->status() && !$packages[$id]['files']) {
+        $missingFiles[$id] = $path;
+      }
     }
 
     $live = [];
@@ -607,6 +617,7 @@ final class Auditor {
       'menu_links' => $menu,
       'config' => $config,
       'dangling' => array_values(array_unique(array_filter($values, static fn ($value) => !isset($known[$value])))),
+      'missing_files' => $missingFiles,
     ];
   }
 
@@ -908,8 +919,14 @@ final class Auditor {
     foreach ($report['components']['orphans'] ?? [] as $bundle => $count) {
       $findings[] = ['area' => 'component', 'item' => $bundle, 'handling' => 'remove', 'replacement' => NULL, 'note' => "$count in database with no component definition; delete before uninstalling exo_alchemist"];
     }
+    foreach ($report['exo_icons']['missing_files'] ?? [] as $id => $path) {
+      $findings[] = ['area' => 'icon package', 'item' => $id, 'handling' => 'judgment', 'replacement' => NULL, 'note' => "Enabled, but its files are not at $path on this environment. Pull the site's files and audit again: until then its icons count as dangling."];
+    }
+    $danglingNote = empty($report['exo_icons']['missing_files'])
+      ? 'Stored in live content or a menu link, but in no exo_icon package; needs a fallback'
+      : 'Stored in live content or a menu link, but in no exo_icon package found here; unreliable until the missing package files are pulled';
     foreach ($report['exo_icons']['dangling'] ?? [] as $value) {
-      $findings[] = ['area' => 'icon', 'item' => $value, 'handling' => 'judgment', 'replacement' => NULL, 'note' => 'Stored in live content or a menu link, but in no exo_icon package; needs a fallback'];
+      $findings[] = ['area' => 'icon', 'item' => $value, 'handling' => 'judgment', 'replacement' => NULL, 'note' => $danglingNote];
     }
     foreach ($report['paragraphs']['orphans'] ?? [] as $bundle => $count) {
       $findings[] = ['area' => 'paragraph type', 'item' => $bundle, 'handling' => 'remove', 'replacement' => NULL, 'note' => "$count in database with no config; delete before uninstalling paragraphs"];
